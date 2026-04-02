@@ -1,116 +1,171 @@
-import { useRef, useMemo } from 'react'
+import React, { Suspense, useRef, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Float, Stars } from '@react-three/drei'
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing'
 import * as THREE from 'three'
-import FloatingIsland from './FloatingIsland'
-import StylizedCharacter from './StylizedCharacter'
-import Particles from './shared/Particles'
-import FloatingText from './shared/FloatingText'
-import OrbitingItem from './shared/OrbitingItem'
-import ScientistZone from './zones/ScientistZone'
-import EngineerZone from './zones/EngineerZone'
-import ArtistZone from './zones/ArtistZone'
-import TraderZone from './zones/TraderZone'
-import AthleteZone from './zones/AthleteZone'
-import ChefZone from './zones/ChefZone'
-import AnimeZone from './zones/AnimeZone'
-import TravelerZone from './zones/TravelerZone'
-import CEOZone from './zones/CEOZone'
+import VoxelWorld from './VoxelWorld'
+import { Player } from './minecraft/Player'
+import { Ground } from './minecraft/Ground'
+import NPC from './minecraft/NPC'
+import { PORTFOLIO_DATA } from '../data/portfolioData'
 
-/* 
-  Each zone is placed along a path in 3D space.
-  The camera interpolates its position as the user scrolls.
-*/
-const ZONE_POSITIONS = [
-  [0, 0, 0],       // hero center
-  [-6, -2, -15],    // scientist
-  [6, -1, -30],     // engineer
-  [-5, 0, -45],     // artist
-  [5, -2, -60],     // trader
-  [-6, 1, -75],     // athlete
-  [6, 0, -90],      // chef
-  [-5, -1, -105],   // anime
-  [6, -1, -120],    // traveler
-  [-5, 0, -135],    // ceo
-  [0, 0, -150],     // contact
-]
+// ===== Floating Voxel Clouds =====
+function Cloud({ position, scale, speed }) {
+  const ref = useRef()
 
-export default function Scene({ scrollProgress, activeSection }) {
-  const groupRef = useRef()
-  const cameraTarget = useRef(new THREE.Vector3(0, 0, 12))
+  useFrame(() => {
+    if (ref.current) {
+      ref.current.position.x += speed
+      if (ref.current.position.x > 40) ref.current.position.x = -40
+    }
+  })
 
-  useFrame(({ camera }) => {
-    // Interpolate camera position based on scroll
-    const totalSections = ZONE_POSITIONS.length - 1
-    const exactSection = scrollProgress * totalSections
-    const currentIdx = Math.floor(exactSection)
-    const nextIdx = Math.min(currentIdx + 1, totalSections)
-    const t = exactSection - currentIdx
+  const puffs = useMemo(() => {
+    return Array.from({ length: 6 }).map((_, i) => ({
+      x: (i - 2.5) * 1.2,
+      y: Math.sin(i * 0.7) * 0.3,
+      z: (Math.random() - 0.5) * 1.5,
+      w: 1.5 + Math.random() * 1,
+      h: 0.8 + Math.random() * 0.4,
+      d: 1 + Math.random() * 0.5
+    }))
+  }, [])
 
-    const current = ZONE_POSITIONS[currentIdx]
-    const next = ZONE_POSITIONS[nextIdx]
+  return (
+    <group ref={ref} position={position} scale={scale}>
+      {puffs.map((p, i) => (
+        <mesh key={i} position={[p.x, p.y, p.z]}>
+          <boxGeometry args={[p.w, p.h, p.d]} />
+          <meshLambertMaterial color="#ffffff" />
+        </mesh>
+      ))}
+    </group>
+  )
+}
 
-    // Camera follows a path offset from the zone positions
-    const targetX = THREE.MathUtils.lerp(current[0], next[0], t) * 0.3
-    const targetY = THREE.MathUtils.lerp(current[1], next[1], t) * 0.5 + 1
-    const targetZ = THREE.MathUtils.lerp(current[2], next[2], t) + 10
+function Clouds() {
+  const clouds = useMemo(() => {
+    return Array.from({ length: 6 }).map(() => ({
+      position: [
+        (Math.random() - 0.5) * 60,
+        18 + Math.random() * 8,
+        (Math.random() - 0.5) * 60,
+      ],
+      scale: 0.8 + Math.random() * 0.6,
+      speed: 0.01 + Math.random() * 0.02,
+    }))
+  }, [])
 
-    camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetX, 0.05)
-    camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetY, 0.05)
-    camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetZ, 0.05)
+  return (
+    <group>
+      {clouds.map((c, i) => (
+        <Cloud key={i} {...c} />
+      ))}
+    </group>
+  )
+}
 
-    // Camera looks slightly ahead
-    const lookAtX = THREE.MathUtils.lerp(current[0], next[0], t) * 0.5
-    const lookAtY = THREE.MathUtils.lerp(current[1], next[1], t) * 0.5
-    const lookAtZ = THREE.MathUtils.lerp(current[2], next[2], t)
+// ===== Fireflies (lightweight point particles) =====
+function Fireflies({ count = 40 }) {
+  const meshRef = useRef()
+  const time = useRef(0)
 
-    cameraTarget.current.set(lookAtX, lookAtY, lookAtZ)
-    cameraTarget.current.lerp(
-      new THREE.Vector3(lookAtX, lookAtY, lookAtZ),
-      0.05
-    )
-    camera.lookAt(cameraTarget.current)
+  const { positions, phases, speeds } = useMemo(() => {
+    const positions = new Float32Array(count * 3)
+    const phases = new Float32Array(count)
+    const speeds = new Float32Array(count)
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 40
+      positions[i * 3 + 1] = 2 + Math.random() * 8
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 40
+      phases[i] = Math.random() * Math.PI * 2
+      speeds[i] = 0.3 + Math.random() * 1
+    }
+    return { positions, phases, speeds }
+  }, [count])
+
+  useFrame((_, delta) => {
+    time.current += delta
+    if (!meshRef.current) return
+    const pos = meshRef.current.geometry.attributes.position.array
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] += Math.sin(time.current * speeds[i] + phases[i]) * 0.008
+      pos[i * 3 + 1] += Math.cos(time.current * speeds[i] * 0.7 + phases[i]) * 0.004
+      pos[i * 3 + 2] += Math.sin(time.current * speeds[i] * 0.5 + phases[i]) * 0.008
+    }
+    meshRef.current.geometry.attributes.position.needsUpdate = true
   })
 
   return (
+    <points ref={meshRef}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+      </bufferGeometry>
+      <pointsMaterial
+        size={0.15}
+        color="#fef08a"
+        transparent
+        opacity={0.8}
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+        sizeAttenuation
+      />
+    </points>
+  )
+}
+
+// ===== Sun mesh =====
+function Sun() {
+  return (
+    <mesh position={[40, 35, -30]}>
+      <boxGeometry args={[6, 6, 1]} />
+      <meshBasicMaterial color="#ffe066" />
+    </mesh>
+  )
+}
+
+export default function Scene() {
+  return (
     <>
-      {/* Lighting */}
-      <ambientLight intensity={0.3} />
-      <directionalLight position={[10, 10, 5]} intensity={0.8} color="#e0d0ff" />
-      <pointLight position={[-10, 5, -20]} intensity={0.5} color="#60a5fa" />
-      <pointLight position={[10, -5, -50]} intensity={0.5} color="#a855f7" />
+      {/* Warm tropical sunlight */}
+      <ambientLight intensity={0.5} color="#fff5e6" />
+      <directionalLight
+        position={[40, 35, -20]}
+        intensity={2.5}
+        color="#fef3c7"
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-far={80}
+        shadow-camera-left={-30}
+        shadow-camera-right={30}
+        shadow-camera-top={30}
+        shadow-camera-bottom={-30}
+      />
+      {/* Cool fill light from opposite side */}
+      <directionalLight
+        position={[-20, 20, 20]}
+        intensity={0.3}
+        color="#93c5fd"
+      />
+      {/* Subtle hemisphere light for natural sky bounce */}
+      <hemisphereLight args={['#87ceeb', '#5b8c33', 0.3]} />
 
-      {/* Fog for depth */}
-      <fog attach="fog" args={['#030014', 15, 50]} />
+      {/* Sky + Fog */}
+      <fog attach="fog" args={['#b4d7e8', 25, 70]} />
+      <color attach="background" args={['#87ceeb']} />
 
-      {/* Starfield background */}
-      <Stars radius={100} depth={80} count={3000} factor={4} saturation={0.5} fade speed={1} />
+      <Sun />
+      <Clouds />
+      <Fireflies count={40} />
 
-      {/* Floating particles */}
-      <Particles count={200} />
+      <Suspense fallback={null}>
+        <VoxelWorld>
+          {PORTFOLIO_DATA.map(data => (
+            <NPC key={data.id} data={data} />
+          ))}
+        </VoxelWorld>
+      </Suspense>
 
-      {/* Character Zones */}
-      <ScientistZone position={ZONE_POSITIONS[1]} active={activeSection === 1} />
-      <EngineerZone position={ZONE_POSITIONS[2]} active={activeSection === 2} />
-      <ArtistZone position={ZONE_POSITIONS[3]} active={activeSection === 3} />
-      <TraderZone position={ZONE_POSITIONS[4]} active={activeSection === 4} />
-      <AthleteZone position={ZONE_POSITIONS[5]} active={activeSection === 5} />
-      <ChefZone position={ZONE_POSITIONS[6]} active={activeSection === 6} />
-      <AnimeZone position={ZONE_POSITIONS[7]} active={activeSection === 7} />
-      <TravelerZone position={ZONE_POSITIONS[8]} active={activeSection === 8} />
-      <CEOZone position={ZONE_POSITIONS[9]} active={activeSection === 9} />
-
-      {/* Post-processing */}
-      <EffectComposer>
-        <Bloom
-          luminanceThreshold={0.6}
-          luminanceSmoothing={0.9}
-          intensity={0.8}
-          mipmapBlur
-        />
-        <Vignette eskil={false} offset={0.1} darkness={0.5} />
-      </EffectComposer>
+      <Ground />
+      <Player />
     </>
   )
 }

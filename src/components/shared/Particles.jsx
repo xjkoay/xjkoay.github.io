@@ -11,12 +11,13 @@ export default function Particles({ count = 200 }) {
     const colors = new Float32Array(count * 3)
     const speeds = new Float32Array(count)
 
+    // Malaysian Modern palette — Tropical Gold, Rainforest, Ocean
     const palette = [
-      new THREE.Color('#a855f7'),
-      new THREE.Color('#60a5fa'),
-      new THREE.Color('#ec4899'),
-      new THREE.Color('#fbbf24'),
-      new THREE.Color('#34d399'),
+      new THREE.Color('#d4a843'),  // Tropical Gold
+      new THREE.Color('#1e8ba8'),  // Ocean
+      new THREE.Color('#c9472d'),  // Spice
+      new THREE.Color('#e89f2e'),  // Turmeric
+      new THREE.Color('#4a8a7a'),  // Rainforest
     ]
 
     for (let i = 0; i < count; i++) {

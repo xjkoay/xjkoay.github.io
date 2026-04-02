@@ -6,9 +6,10 @@ export default function Navigation({ sections, activeSection, onNavigate }) {
           key={section.id}
           className={`nav-dot ${activeSection === i ? 'active' : ''}`}
           data-label={section.label}
+          data-icon={section.icon}
           onClick={() => onNavigate(i)}
           aria-label={`Navigate to ${section.label}`}
-          title={section.label}
+          title={`${section.icon} ${section.label}`}
         />
       ))}
     </nav>

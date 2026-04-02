@@ -46,7 +46,7 @@ export default function ContactSection() {
         <p style={{
           marginTop: '2rem',
           fontSize: '0.75rem',
-          color: 'rgba(248, 250, 252, 0.3)',
+          color: 'rgba(250, 248, 245, 0.4)',
           fontFamily: 'var(--font-mono)'
         }}>
           📍 Kuala Lumpur, Malaysia
